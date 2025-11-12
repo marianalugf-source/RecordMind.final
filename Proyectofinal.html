@@ -1,0 +1,1274 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RecordMind: Tu memoria, tu bienestar</title>
+    <!-- Carga de Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Carga de Lucide Icons (Iconos) -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Estilos generales y accesibilidad */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f7f9; /* Fondo suave */
+            color: #1f2937;
+            min-height: 100vh;
+        }
+        .app-container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        .main-button {
+            transition: all 0.2s;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .main-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 10px rgba(0, 0, 0, 0.15);
+        }
+        
+        /* --- ESTILOS DEL JUEGO DE MEMORIA --- */
+        .game-card {
+            aspect-ratio: 1 / 1;
+            cursor: pointer;
+            perspective: 1000px;
+            transform-style: preserve-3d;
+            transition: transform 0.6s;
+            border-radius: 1rem;
+        }
+        .game-card.flipped {
+            transform: rotateY(180deg);
+        }
+        .game-card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            text-align: center;
+            transition: transform 0.6s;
+            transform-style: preserve-3d;
+        }
+        .card-face, .card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 1rem;
+            border: 3px solid #6366f1;
+            font-size: 2rem;
+            font-weight: bold;
+        }
+        .card-back {
+            background-color: #6366f1; /* Índigo */
+            color: white;
+        }
+        .card-face {
+            background-color: #ffffff;
+            color: #1f2937;
+            transform: rotateY(180deg);
+        }
+        .matched {
+            pointer-events: none;
+            opacity: 0.6;
+            border-color: #10b981;
+        }
+        
+        /* --- ESTILOS DEL JUEGO SIMÓN DICE --- */
+        #simon-board {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 20px;
+            width: 100%;
+            max-width: 400px;
+            margin: 0 auto;
+            aspect-ratio: 1 / 1;
+        }
+
+        .simon-button {
+            height: 100%;
+            border-radius: 1rem;
+            opacity: 0.6;
+            transition: opacity 0.2s, transform 0.1s;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
+        }
+
+        .simon-button:active:not(.disabled) {
+            transform: scale(0.98);
+        }
+        
+        .simon-button.disabled {
+            pointer-events: none;
+        }
+        
+        .simon-button.highlight {
+            opacity: 1;
+            box-shadow: 0 0 20px 5px rgba(255, 255, 255, 0.7);
+        }
+        
+        .simon-red { background-color: #ef4444; } /* Red 500 */
+        .simon-blue { background-color: #3b82f6; } /* Blue 500 */
+        .simon-green { background-color: #10b981; } /* Green 500 */
+        .simon-yellow { background-color: #f59e0b; } /* Yellow 500 */
+
+        /* Animación para el mensaje de motivación */
+        @keyframes fadeInOut {
+            0% { opacity: 0; transform: translateY(10px); }
+            10% { opacity: 1; transform: translateY(0); }
+            90% { opacity: 1; transform: translateY(0); }
+            100% { opacity: 0; transform: translateY(10px); }
+        }
+        #motivation-message {
+            animation: fadeInOut 5s ease-in-out forwards;
+        }
+    </style>
+</head>
+<body class="p-4 sm:p-8">
+    <div class="app-container bg-white rounded-2xl shadow-xl overflow-hidden min-h-[90vh]">
+        <!-- Encabezado y Puntos -->
+        <header class="p-4 sm:p-6 bg-indigo-600 text-white flex justify-between items-center shadow-lg">
+            <h1 class="text-xl sm:text-2xl font-bold flex items-center">
+                <i data-lucide="brain-circuit" class="w-6 h-6 mr-2"></i> RecordMind
+            </h1>
+            <div id="points-display" class="bg-yellow-400 text-indigo-900 px-3 py-1 rounded-full font-extrabold text-lg flex items-center">
+                <i data-lucide="award" class="w-5 h-5 mr-1"></i> 0 Puntos
+            </div>
+        </header>
+
+        <!-- Mensaje de Motivación Diario/Alarma -->
+        <div id="motivation-message" class="absolute top-2 right-4 bg-green-500 text-white p-3 rounded-xl shadow-2xl z-50 text-sm hidden">
+            <!-- Texto de motivación se inyecta aquí -->
+        </div>
+
+        <!-- Panel de Contenido Principal -->
+        <main class="flex flex-col lg:flex-row h-full">
+            
+            <!-- Barra de Navegación (Izquierda/Arriba) -->
+            <nav id="sidebar" class="bg-indigo-700 lg:w-56 p-4 flex lg:flex-col justify-around lg:justify-start space-x-2 lg:space-x-0 lg:space-y-4 overflow-x-auto lg:h-auto">
+                <!-- Botones de Navegación -->
+                <button onclick="navigate('juegos')" class="main-button flex flex-col items-center p-3 sm:p-4 bg-indigo-500 hover:bg-indigo-400 text-white rounded-xl text-xs sm:text-sm active-nav" data-view="juegos">
+                    <i data-lucide="gamepad-2" class="w-6 h-6 sm:w-8 sm:h-8"></i>
+                    <span>Juegos</span>
+                </button>
+                <button onclick="navigate('salud')" class="main-button flex flex-col items-center p-3 sm:p-4 bg-indigo-500 hover:bg-indigo-400 text-white rounded-xl text-xs sm:text-sm" data-view="salud">
+                    <i data-lucide="apple" class="w-6 h-6 sm:w-8 sm:h-8"></i>
+                    <span>Nutrición</span>
+                </button>
+                <button onclick="navigate('ejercicios')" class="main-button flex flex-col items-center p-3 sm:p-4 bg-indigo-500 hover:bg-indigo-400 text-white rounded-xl text-xs sm:text-sm" data-view="ejercicios">
+                    <i data-lucide="dumbbell" class="w-6 h-6 sm:w-8 sm:h-8"></i>
+                    <span>Ejercicios</span>
+                </button>
+                <button onclick="navigate('recordatorios')" class="main-button flex flex-col items-center p-3 sm:p-4 bg-indigo-500 hover:bg-indigo-400 text-white rounded-xl text-xs sm:text-sm" data-view="recordatorios">
+                    <i data-lucide="calendar-check" class="w-6 h-6 sm:w-8 sm:h-8"></i>
+                    <span>Recordatorios</span>
+                </button>
+                <button onclick="navigate('familia')" class="main-button flex flex-col items-center p-3 sm:p-4 bg-indigo-500 hover:bg-indigo-400 text-white rounded-xl text-xs sm:text-sm" data-view="familia">
+                    <i data-lucide="users" class="w-6 h-6 sm:w-8 sm:h-8"></i>
+                    <span>Familia</span>
+                </button>
+                <button onclick="navigate('tienda')" class="main-button flex flex-col items-center p-3 sm:p-4 bg-indigo-500 hover:bg-indigo-400 text-white rounded-xl text-xs sm:text-sm" data-view="tienda">
+                    <i data-lucide="shopping-cart" class="w-6 h-6 sm:w-8 sm:h-8"></i>
+                    <span>Tienda</span>
+                </button>
+            </nav>
+
+            <!-- Área de Contenido Dinámico -->
+            <section id="content-area" class="flex-1 p-4 sm:p-8 overflow-y-auto">
+                <!-- El contenido de la ventana activa se renderizará aquí -->
+            </section>
+        </main>
+        
+        <!-- Mascota y Panel de Progreso General (Fijo en la parte inferior para accesibilidad) -->
+        <div id="progress-panel" class="bg-gray-100 p-4 border-t-2 border-indigo-200 flex flex-col sm:flex-row justify-between items-center sticky bottom-0">
+            <div class="flex items-center space-x-4 mb-2 sm:mb-0">
+                <div id="pet-image" class="text-4xl sm:text-6xl animate-pulse">
+                    <!-- Icono de mascota -->
+                    <span id="pet-icon">🐶</span>
+                </div>
+                <div id="pet-stats">
+                    <p class="font-bold text-lg text-indigo-800">Mascota: <span id="pet-name">Max</span></p>
+                    <p class="text-sm">Felicidad: <span id="pet-happiness" class="font-semibold text-green-600">100%</span></p>
+                    <p class="text-sm">Nivel: <span id="pet-level" class="font-semibold text-indigo-600">1 (Bebé)</span></p>
+                </div>
+            </div>
+            <div class="text-center sm:text-right">
+                <p class="text-sm font-semibold text-gray-600">Días Activos: <span id="active-days" class="text-indigo-600">0</span></p>
+                <button onclick="navigate('tienda')" class="bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-2 px-4 rounded-xl main-button mt-2">
+                    Cuidar Mascota (Usar Puntos)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Selección de Mascota -->
+    <div id="pet-selection-modal" class="fixed inset-0 bg-gray-900 bg-opacity-75 z-50 flex items-center justify-center p-4" style="display: none;">
+        <div class="bg-white p-8 rounded-2xl shadow-2xl w-full max-w-md text-center">
+            <h2 class="text-2xl font-bold text-indigo-700 mb-6">¡Elige tu Mascota!</h2>
+            <p class="mb-6">Esta mascota te acompañará en tu viaje por RecordMind. ¡Cuídala bien!</p>
+            <div class="grid grid-cols-2 gap-4">
+                <button onclick="selectPet('Perro', '🐶')" class="p-4 bg-blue-100 hover:bg-blue-200 rounded-xl text-center main-button">
+                    <span class="text-5xl block">🐶</span> Perro
+                </button>
+                <button onclick="selectPet('Gato', '🐱')" class="p-4 bg-pink-100 hover:bg-pink-200 rounded-xl text-center main-button">
+                    <span class="text-5xl block">🐱</span> Gato
+                </button>
+                <button onclick="selectPet('Pollito', '🐥')" class="p-4 bg-yellow-100 hover:bg-yellow-200 rounded-xl text-center main-button">
+                    <span class="text-5xl block">🐥</span> Pollito
+                </button>
+                <button onclick="selectPet('Conejito', '🐰')" class="p-4 bg-green-100 hover:bg-green-200 rounded-xl text-center main-button">
+                    <span class="text-5xl block">🐰</span> Conejito
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Custom Alert Modal (Reemplazo de alert()) -->
+    <div id="custom-alert-modal" class="fixed inset-0 bg-gray-900 bg-opacity-75 z-50 flex items-center justify-center p-4" style="display: none;">
+        <div class="bg-white p-8 rounded-2xl shadow-2xl w-full max-w-sm text-center transform transition-transform duration-300 scale-90" id="alert-content-box">
+            <h2 class="text-xl font-bold text-indigo-700 mb-4 flex items-center justify-center">
+                <i data-lucide="info" class="w-6 h-6 mr-2"></i> Mensaje
+            </h2>
+            <p id="alert-message" class="mb-6 text-gray-700"></p>
+            <button onclick="hideAlert()" class="bg-indigo-600 hover:bg-indigo-700 text-white py-2 px-6 rounded-xl main-button">
+                Aceptar
+            </button>
+        </div>
+    </div>
+
+    <!-- Script de Inicialización y Lógica de la Aplicación -->
+    <script type="module">
+        // --- CONSTANTES Y ESTADO GLOBAL ---
+        
+        // Variables globales de Firebase (Se inicializan en initFirebase)
+        let db, auth, userId; 
+        
+        // Obtener variables de entorno (OBLIGATORIO)
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'recordmind-default-app';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        // Estado principal de la aplicación
+        let appState = {
+            currentView: 'juegos',
+            points: 0,
+            activeDays: 0,
+            pet: {
+                name: 'Mascota',
+                icon: '🐶',
+                happiness: 100,
+                hunger: 0,
+                level: 1,
+                lastPlayed: Date.now()
+            },
+            // Datos del juego de memoria
+            memoryGame: {
+                level: 1,
+                isBoardLocked: false,
+                board: [],
+                flippedCards: [],
+                matchedPairs: 0,
+                difficultyMap: [6, 8, 12, 16, 20] // Número de cartas (pares * 2)
+            },
+            // Datos del juego Simón Dice
+            simonGame: {
+                sequence: [],
+                playerSequence: [],
+                round: 1,
+                isPlayerTurn: false,
+                isGameActive: false,
+                difficultyMap: [3, 4, 5, 6, 7] // Longitud inicial de la secuencia por nivel
+            },
+            reminders: [],
+            currentSubView: null, // Para manejar la vista de juego dentro de la sección de juegos
+        };
+
+        // Frases de motivación
+        const motivationPhrases = [
+            "Tu mente es tu mayor poder.",
+            "Cada día recuerdas un poco más.",
+            "La práctica hace la permanencia.",
+            "¡Hoy es un buen día para aprender!",
+            "El esfuerzo de hoy es la alegría de mañana."
+        ];
+
+        // --- FUNCIONES DEL MODAL DE ALERTA (Reemplazo de alert()) ---
+        
+        window.showAlert = (message) => {
+            document.getElementById('alert-message').innerHTML = message; // Usar innerHTML para el resultado del IMC
+            document.getElementById('custom-alert-modal').style.display = 'flex';
+        };
+
+        window.hideAlert = () => {
+            document.getElementById('custom-alert-modal').style.display = 'none';
+            // Restaurar el título del modal por defecto al cerrarse
+            document.querySelector('#custom-alert-modal h2').innerHTML = '<i data-lucide="info" class="w-6 h-6 mr-2"></i> Mensaje';
+            lucide.createIcons();
+        };
+        
+        // --- FIREBASE Y PERSISTENCIA (OBLIGATORIO) ---
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // setLogLevel('debug'); // Descomentar para ver logs de Firestore
+
+        async function initFirebase() {
+            if (!firebaseConfig) {
+                console.error("Firebase config no está disponible. Usando persistencia local.");
+                loadState(); 
+                checkPetSelection();
+                renderAll();
+                showMotivation();
+                return;
+            }
+
+            try {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                // Autenticación con token o anónima
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                
+                // Una vez autenticado, obtener el ID de usuario y cargar datos
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        console.log("Usuario Firebase ID:", userId);
+                        // Iniciar escucha de Firestore
+                        loadStateFromFirestore();
+                    } else {
+                        console.log("Sesión de usuario Firebase cerrada o anónima.");
+                    }
+                });
+
+            } catch (error) {
+                console.error("Error al inicializar Firebase:", error);
+                loadState(); // Fallback a estado local
+                checkPetSelection();
+                renderAll();
+                showMotivation();
+            }
+        }
+
+        /**
+         * Carga el estado de la aplicación desde Firestore (private data).
+         */
+        function loadStateFromFirestore() {
+            if (!db || !userId) return;
+
+            const userDocRef = doc(db, 'artifacts', appId, 'users', userId, 'appData', 'recordmind_state');
+
+            onSnapshot(userDocRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    const savedState = docSnap.data();
+                    
+                    // Fusión manual para preservar las constantes (difficultyMap)
+                    if (savedState.points !== undefined) appState.points = savedState.points;
+                    if (savedState.activeDays !== undefined) appState.activeDays = savedState.activeDays;
+                    if (savedState.reminders !== undefined) appState.reminders = savedState.reminders;
+
+                    if (savedState.pet) {
+                        appState.pet = { ...appState.pet, ...savedState.pet };
+                    }
+                    
+                    // Solo cargamos el nivel del juego, manteniendo la dificultadMap original.
+                    if (savedState.memoryGame && savedState.memoryGame.level !== undefined) {
+                        appState.memoryGame.level = savedState.memoryGame.level;
+                    }
+                    if (savedState.simonGame && savedState.simonGame.round !== undefined) {
+                         appState.simonGame.round = savedState.simonGame.round;
+                    }
+                    
+                    console.log("Estado cargado desde Firestore:", appState);
+                } else {
+                    console.log("No se encontraron datos guardados en Firestore. Usando estado inicial.");
+                    saveProgress();
+                }
+                
+                // Una vez cargado, renderizar y verificar la mascota
+                checkPetSelection();
+                renderAll();
+                showMotivation();
+            }, (error) => {
+                console.error("Error al escuchar Firestore:", error);
+                loadState(); 
+                checkPetSelection();
+                renderAll();
+                showMotivation();
+            });
+        }
+
+        /**
+         * Guarda el estado actual de la aplicación en Firestore.
+         */
+        let saveTimeout = null;
+        function saveProgress() {
+            if (!db || !userId) {
+                saveState(); // Guardar en localStorage como fallback
+                return;
+            }
+
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(async () => {
+                const userDocRef = doc(db, 'artifacts', appId, 'users', userId, 'appData', 'recordmind_state');
+                
+                try {
+                    // Solo guardamos los datos que necesitamos persistir
+                    const dataToSave = {
+                        points: appState.points,
+                        activeDays: appState.activeDays,
+                        pet: appState.pet,
+                        reminders: appState.reminders,
+                        memoryGame: { level: appState.memoryGame.level },
+                        simonGame: { round: appState.simonGame.round }
+                    };
+
+                    await setDoc(userDocRef, dataToSave, { merge: true });
+                    console.log("Progreso guardado en Firestore.");
+                } catch (error) {
+                    console.error("Error al guardar progreso en Firestore:", error);
+                    saveState(); // Fallback a local
+                }
+            }, 500); // Espera 500ms
+        }
+
+        // --- PERSISTENCIA LOCAL (Fallback) ---
+        function saveState() {
+            try {
+                localStorage.setItem('recordmindState', JSON.stringify(appState));
+            } catch (e) {
+                console.error("Error al guardar en localStorage", e);
+            }
+        }
+        
+        function loadState() {
+            try {
+                const savedState = localStorage.getItem('recordmindState');
+                if (savedState) {
+                    const loadedData = JSON.parse(savedState);
+                    
+                    // Fusión manual para preservar las constantes
+                    if (loadedData.points !== undefined) appState.points = loadedData.points;
+                    if (loadedData.activeDays !== undefined) appState.activeDays = loadedData.activeDays;
+                    if (loadedData.reminders !== undefined) appState.reminders = loadedData.reminders;
+
+                    if (loadedData.pet) {
+                        appState.pet = { ...appState.pet, ...loadedData.pet };
+                    }
+
+                    if (loadedData.memoryGame && loadedData.memoryGame.level !== undefined) {
+                        appState.memoryGame.level = loadedData.memoryGame.level;
+                    }
+                    if (loadedData.simonGame && loadedData.simonGame.round !== undefined) {
+                         appState.simonGame.round = loadedData.simonGame.round;
+                    }
+                    
+                    console.log("Estado cargado desde localStorage.");
+                }
+            } catch (e) {
+                console.error("Error al cargar de localStorage", e);
+            }
+        }
+
+
+        // --- LÓGICA DE MASCOTA VIRTUAL ---
+        
+        function checkPetSelection() {
+            if (appState.pet.name === 'Mascota') {
+                document.getElementById('pet-selection-modal').style.display = 'flex';
+            } else {
+                document.getElementById('pet-selection-modal').style.display = 'none';
+            }
+        }
+
+        window.selectPet = (name, icon) => {
+            appState.pet.name = name;
+            appState.pet.icon = icon;
+            saveProgress();
+            document.getElementById('pet-selection-modal').style.display = 'none';
+            renderPetPanel();
+        };
+
+        function calculatePetState() {
+            const now = Date.now();
+            const hoursSinceLastPlayed = (now - appState.pet.lastPlayed) / (1000 * 60 * 60);
+
+            // La mascota pierde 5 de felicidad y 5 de hambre por cada 24 horas de inactividad
+            const happinessLoss = Math.floor(hoursSinceLastPlayed / 24) * 5;
+            const hungerIncrease = Math.floor(hoursSinceLastPlayed / 24) * 5;
+
+            appState.pet.happiness = Math.max(0, appState.pet.happiness - happinessLoss);
+            appState.pet.hunger = Math.min(100, appState.pet.hunger + hungerIncrease);
+
+            // Actualizamos el estado visual
+            if (appState.pet.happiness < 50 || appState.pet.hunger > 50) {
+                document.getElementById('pet-icon').classList.add('opacity-50');
+                document.getElementById('pet-icon').classList.remove('animate-pulse');
+            } else {
+                document.getElementById('pet-icon').classList.remove('opacity-50');
+                document.getElementById('pet-icon').classList.add('animate-pulse');
+            }
+            saveProgress();
+        }
+
+        function renderPetPanel() {
+            const pet = appState.pet;
+            document.getElementById('pet-icon').textContent = pet.icon;
+            document.getElementById('pet-name').textContent = pet.name;
+            document.getElementById('pet-level').textContent = `${pet.level} (${getPetStage(pet.level)})`;
+            document.getElementById('pet-happiness').textContent = `${pet.happiness}%`;
+            document.getElementById('pet-happiness').className = `font-semibold ${pet.happiness > 75 ? 'text-green-600' : pet.happiness > 40 ? 'text-yellow-600' : 'text-red-600'}`;
+            document.getElementById('active-days').textContent = appState.activeDays;
+        }
+
+        function getPetStage(level) {
+            if (level < 5) return 'Bebé';
+            if (level < 15) return 'Joven';
+            if (level < 30) return 'Adulto';
+            return 'Legendario';
+        }
+
+        // --- SISTEMA DE PUNTOS Y MOTIVACIÓN ---
+        function awardPoints(amount) {
+            appState.points += amount;
+            document.getElementById('points-display').innerHTML = `<i data-lucide="award" class="w-5 h-5 mr-1"></i> ${appState.points} Puntos`;
+            saveProgress();
+            
+            // Mostrar mensaje de ganancia
+            const msgEl = document.getElementById('motivation-message');
+            msgEl.textContent = `¡+${amount} Puntos! ¡Felicidades, ${appState.pet.name} está feliz!`;
+            msgEl.classList.remove('hidden');
+            msgEl.style.animation = 'none';
+            msgEl.offsetHeight; /* Trigger reflow */
+            msgEl.style.animation = ''; 
+            setTimeout(() => { msgEl.classList.add('hidden') }, 5000);
+        }
+        
+        function showMotivation(customMessage = null) {
+            const msgEl = document.getElementById('motivation-message');
+            const message = customMessage || motivationPhrases[Math.floor(Math.random() * motivationPhrases.length)];
+            
+            msgEl.textContent = message;
+            msgEl.classList.remove('hidden');
+            msgEl.style.animation = 'none';
+            msgEl.offsetHeight; /* Trigger reflow */
+            msgEl.style.animation = '';
+            
+            setTimeout(() => { msgEl.classList.add('hidden') }, 5000);
+        }
+
+        // --- LÓGICA DEL JUEGO DE MEMORIA (CARD MATCH) ---
+
+        const memoryIcons = ['🍎', '🍌', '🥝', '🍓', '🍇', '🍍', '🍉', '🍑', '🍋', '🍊'];
+
+        function initMemoryGame() {
+            const levelIndex = Math.max(1, appState.memoryGame.level) - 1;
+            const difficultyMap = appState.memoryGame.difficultyMap || [6, 8, 12, 16, 20];
+            
+            const numCards = difficultyMap[levelIndex] || 12; 
+            const numPairs = numCards / 2;
+            const gameIcons = memoryIcons.slice(0, numPairs);
+            
+            let cards = [...gameIcons, ...gameIcons].map((icon, index) => ({
+                id: index,
+                icon: icon,
+                isFlipped: false,
+                isMatched: false,
+            }));
+            
+            // Algoritmo de Fisher-Yates shuffle
+            for (let i = cards.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [cards[i], cards[j]] = [cards[j], cards[i]];
+            }
+
+            appState.memoryGame.board = cards;
+            appState.memoryGame.flippedCards = [];
+            appState.memoryGame.matchedPairs = 0;
+            appState.memoryGame.isBoardLocked = false;
+        }
+
+        window.handleCardClick = (id) => {
+            if (appState.memoryGame.isBoardLocked) return;
+
+            const cardIndex = appState.memoryGame.board.findIndex(c => c.id === id);
+            const card = appState.memoryGame.board[cardIndex];
+
+            if (card.isFlipped || card.isMatched || appState.memoryGame.flippedCards.length >= 2) return;
+
+            // Voltear la carta
+            card.isFlipped = true;
+            appState.memoryGame.flippedCards.push(card);
+            renderMemoryGame();
+
+            if (appState.memoryGame.flippedCards.length === 2) {
+                appState.memoryGame.isBoardLocked = true;
+                setTimeout(checkMatch, 1000);
+            }
+        };
+
+        function checkMatch() {
+            const [card1, card2] = appState.memoryGame.flippedCards;
+
+            if (card1.icon === card2.icon) {
+                // Coincidencia
+                appState.memoryGame.board.find(c => c.id === card1.id).isMatched = true;
+                appState.memoryGame.board.find(c => c.id === card2.id).isMatched = true;
+                appState.memoryGame.matchedPairs++;
+
+                if (appState.memoryGame.matchedPairs === appState.memoryGame.board.length / 2) {
+                    // ¡Juego ganado!
+                    awardPoints(appState.memoryGame.level * 50);
+                    appState.memoryGame.level = Math.min(appState.memoryGame.difficultyMap.length, appState.memoryGame.level + 1); // Aumentar dificultad
+                    appState.memoryGame.level = appState.memoryGame.level > appState.memoryGame.difficultyMap.length ? appState.memoryGame.difficultyMap.length : appState.memoryGame.level;
+
+                    setTimeout(() => {
+                        showAlert('¡Felicidades! Ganaste el nivel. Nivel de juego actual: ' + appState.memoryGame.level);
+                        initMemoryGame();
+                        renderMemoryGame();
+                        appState.pet.lastPlayed = Date.now();
+                        appState.pet.happiness = Math.min(100, appState.pet.happiness + 10);
+                        appState.pet.level = Math.min(100, appState.pet.level + 1);
+                        saveProgress();
+                        renderPetPanel();
+                    }, 500);
+                }
+            } else {
+                // No hay coincidencia
+                appState.memoryGame.board.find(c => c.id === card1.id).isFlipped = false;
+                appState.memoryGame.board.find(c => c.id === card2.id).isFlipped = false;
+            }
+
+            appState.memoryGame.flippedCards = [];
+            appState.memoryGame.isBoardLocked = false;
+            renderMemoryGame();
+        }
+
+        // --- LÓGICA DEL JUEGO SIMÓN DICE (SEQUENCES) ---
+        const simonButtons = ['red', 'blue', 'green', 'yellow'];
+        const simonButtonElements = ['simon-red', 'simon-blue', 'simon-green', 'simon-yellow'];
+
+        // CORRECCIÓN: Hacemos la función global para que sea accesible desde el HTML
+        window.initSimonGame = function() {
+            appState.simonGame.isGameActive = true;
+            appState.simonGame.isPlayerTurn = false;
+            appState.simonGame.sequence = [];
+            appState.simonGame.playerSequence = [];
+            appState.simonGame.round = appState.simonGame.round || 1; // Usar el nivel guardado
+            
+            // Si es la primera vez que inicia o perdió, empezamos la secuencia
+            if (appState.simonGame.sequence.length === 0) {
+                // Generar la secuencia inicial según la ronda guardada
+                const baseLength = appState.simonGame.difficultyMap[Math.min(appState.simonGame.round - 1, appState.simonGame.difficultyMap.length - 1)] || 3;
+                for (let i = 0; i < baseLength; i++) {
+                    appState.simonGame.sequence.push(simonButtons[Math.floor(Math.random() * 4)]);
+                }
+            }
+            
+            renderSimonGame();
+            setTimeout(startSequence, 1000);
+        }
+
+        function generateNextSimon() {
+            // Añadir un nuevo color a la secuencia
+            const nextColor = simonButtons[Math.floor(Math.random() * 4)];
+            appState.simonGame.sequence.push(nextColor);
+            appState.simonGame.round++;
+        }
+
+        async function startSequence() {
+            appState.simonGame.isPlayerTurn = false;
+            appState.simonGame.playerSequence = [];
+            
+            // Desactivar botones de jugador
+            document.querySelectorAll('.simon-button').forEach(btn => btn.classList.add('disabled'));
+            
+            // Mostrar la secuencia
+            for (let color of appState.simonGame.sequence) {
+                await flashButton(color);
+                await delay(400); // Pausa entre flashes
+            }
+
+            // Activar turno del jugador
+            appState.simonGame.isPlayerTurn = true;
+            document.querySelectorAll('.simon-button').forEach(btn => btn.classList.remove('disabled'));
+            document.getElementById('simon-status').textContent = '¡Tu Turno! Repite la secuencia.';
+        }
+
+        async function flashButton(color) {
+            const buttonElement = document.getElementById(`simon-${color}`);
+            
+            // Resaltar
+            buttonElement.classList.add('highlight');
+            await delay(400); // Duración del flash
+            
+            // Apagar
+            buttonElement.classList.remove('highlight');
+        }
+
+        window.handleSimonClick = (color) => {
+            if (!appState.simonGame.isGameActive || !appState.simonGame.isPlayerTurn) return;
+
+            // Simular el flash del clic
+            flashButton(color); 
+            
+            appState.simonGame.playerSequence.push(color);
+
+            const playerIndex = appState.simonGame.playerSequence.length - 1;
+
+            if (appState.simonGame.playerSequence[playerIndex] !== appState.simonGame.sequence[playerIndex]) {
+                // Fallo
+                gameOver();
+                return;
+            }
+
+            if (appState.simonGame.playerSequence.length === appState.simonGame.sequence.length) {
+                // Ronda superada
+                appState.simonGame.isPlayerTurn = false;
+                awardPoints(appState.simonGame.round * 10);
+                document.getElementById('simon-status').textContent = `¡Ronda ${appState.simonGame.round} Superada! Preparando siguiente...`;
+                
+                appState.pet.lastPlayed = Date.now();
+                appState.pet.happiness = Math.min(100, appState.pet.happiness + 5);
+                appState.pet.level = Math.min(100, appState.pet.level + 1);
+                saveProgress();
+                renderPetPanel();
+
+                generateNextSimon();
+                
+                setTimeout(startSequence, 1500); // Iniciar la siguiente ronda
+            }
+        };
+
+        function gameOver() {
+            appState.simonGame.isGameActive = false;
+            appState.simonGame.isPlayerTurn = false;
+            document.querySelectorAll('.simon-button').forEach(btn => btn.classList.add('disabled'));
+
+            const finalRound = appState.simonGame.round;
+            showAlert(`¡Juego Terminado! Lograste la ronda ${finalRound}. Inténtalo de nuevo para superar tu marca.`);
+            
+            // Reiniciar estado
+            appState.simonGame.sequence = [];
+            appState.simonGame.playerSequence = [];
+            appState.simonGame.round = 1; // Reiniciar nivel a 1
+            saveProgress();
+            
+            renderSimonGame(); // Re-renderizar la vista de inicio del juego
+        }
+
+        function delay(ms) {
+            return new Promise(resolve => setTimeout(resolve, ms));
+        }
+
+        // --- LÓGICA DE IMC ---
+        window.getBMICategory = (bmi) => {
+            if (bmi < 18.5) return { name: 'Bajo peso', color: 'text-yellow-600' };
+            if (bmi < 25) return { name: 'Peso normal', color: 'text-green-600' };
+            if (bmi < 30) return { name: 'Sobrepeso', color: 'text-orange-600' };
+            return { name: 'Obesidad', color: 'text-red-600' };
+        }
+
+        window.calculateBMI = () => {
+            const weightEl = document.getElementById('imc-weight');
+            const heightEl = document.getElementById('imc-height');
+
+            const weight = parseFloat(weightEl.value);
+            const heightCm = parseFloat(heightEl.value);
+
+            if (!weight || weight <= 0 || !heightCm || heightCm <= 0) {
+                showAlert('Por favor, ingresa valores de peso y altura válidos (mayores a cero).');
+                return;
+            }
+
+            // Convertir altura de cm a metros
+            const heightM = heightCm / 100;
+
+            // Calcular IMC: Peso (kg) / Altura (m)^2
+            const bmi = weight / (heightM * heightM);
+            const roundedBMI = bmi.toFixed(1);
+            const category = getBMICategory(bmi);
+
+            const resultMessage = `
+                <div class="text-left">
+                    <p class="mb-2">Tu Índice de Masa Corporal (IMC) es:</p>
+                    <p class="text-4xl font-bold mb-3 ${category.color}">${roundedBMI}</p>
+                    <p class="text-lg font-semibold">Clasificación: <span class="${category.color}">${category.name}</span></p>
+                    <p class="mt-4 text-sm text-gray-600">
+                        El IMC es una herramienta de cribado, no un diagnóstico. Consulta a un profesional de la salud.
+                    </p>
+                </div>
+            `;
+            
+            // Cambiar el título del modal para el resultado del IMC
+            document.querySelector('#custom-alert-modal h2').innerHTML = '<i data-lucide="calculator" class="w-6 h-6 mr-2"></i> Resultado del IMC';
+            showAlert(resultMessage);
+            lucide.createIcons();
+        }
+        // --- FIN LÓGICA DE IMC ---
+
+        // --- Lógica de Recordatorios (Movida fuera de renderRecordatorios) ---
+        window.addReminder = () => {
+            const nameEl = document.getElementById('med-name');
+            const doseEl = document.getElementById('med-dose');
+            const timeEl = document.getElementById('med-time');
+
+            if (!nameEl || !doseEl || !timeEl) {
+                console.error("Elementos del formulario de recordatorio no encontrados.");
+                return;
+            }
+
+            const name = nameEl.value;
+            const dose = doseEl.value;
+            const time = timeEl.value;
+
+            if (name && dose && time) {
+                appState.reminders.push({ name, dose, time, status: 'Pendiente', id: Date.now() });
+                document.getElementById('med-form').reset();
+                saveProgress();
+                renderAll(); // Re-renderizar la vista
+                showMotivation(`Recordatorio de ${name} añadido para las ${time}.`);
+            } else {
+                showAlert('Por favor, completa todos los campos del recordatorio.');
+            }
+        }
+
+        window.markAsTaken = (id) => {
+            // Remover el recordatorio o marcarlo como 'Tomado'
+            appState.reminders = appState.reminders.filter(r => r.id !== id);
+            saveProgress();
+            renderAll();
+            showAlert('¡Tomado! Buen trabajo en el seguimiento de tu rutina.');
+        }
+
+
+        // --- RENDERING Y NAVEGACIÓN ---
+
+        window.navigate = (view) => {
+            appState.currentView = view;
+            renderAll();
+        };
+
+        // Nueva función global para la navegación de regreso en juegos
+        window.handleBackToGameSelection = () => {
+            appState.currentSubView = null;
+            renderAll();
+        };
+
+        function renderAll() {
+            // Actualizar la barra de navegación
+            document.querySelectorAll('#sidebar button').forEach(button => {
+                if (button.dataset.view === appState.currentView) {
+                    button.classList.remove('bg-indigo-500', 'hover:bg-indigo-400');
+                    button.classList.add('bg-indigo-400', 'hover:bg-indigo-300', 'ring-2', 'ring-white');
+                } else {
+                    button.classList.remove('bg-indigo-400', 'hover:bg-indigo-300', 'ring-2', 'ring-white');
+                    button.classList.add('bg-indigo-500', 'hover:bg-indigo-400');
+                }
+            });
+
+            // Renderizar el contenido
+            const contentArea = document.getElementById('content-area');
+            contentArea.innerHTML = ''; // Limpiar
+            let html = '';
+
+            switch (appState.currentView) {
+                case 'juegos':
+                    html = renderJuegos();
+                    break;
+                case 'salud':
+                    html = renderSalud();
+                    break;
+                case 'ejercicios':
+                    html = renderEjercicios();
+                    break;
+                case 'recordatorios':
+                    html = renderRecordatorios();
+                    break;
+                case 'familia':
+                    html = renderFamilia();
+                    break;
+                case 'tienda':
+                    html = renderTienda();
+                    break;
+                default:
+                    html = '<h2>Contenido no encontrado.</h2>';
+            }
+
+            contentArea.innerHTML = html;
+            lucide.createIcons(); // Re-renderizar iconos SVG
+
+            // Lógica específica de rendering post-render para juegos
+            if (appState.currentView === 'juegos') {
+                if (appState.currentSubView === 'memory') {
+                    renderMemoryGame();
+                } else if (appState.currentSubView === 'simon') {
+                    renderSimonGame();
+                } else {
+                    // Si estamos en la selección de juegos
+                    const juegosContainer = document.getElementById('juegos-container');
+                    if (juegosContainer) {
+                        juegosContainer.innerHTML = renderGameSelection();
+                        lucide.createIcons();
+                    }
+                }
+            }
+            
+            // Actualizar panel de puntos y mascota
+            document.getElementById('points-display').innerHTML = `<i data-lucide="award" class="w-5 h-5 mr-1"></i> ${appState.points} Puntos`;
+            renderPetPanel();
+        }
+        
+        // --- RENDERIZADO DE VISTAS ESPECÍFICAS ---
+
+        function renderJuegos() {
+            return `
+                <h2 class="text-3xl font-bold text-indigo-800 mb-6 border-b-2 pb-2">🕹️ Juegos Cognitivos</h2>
+                <div id="juegos-container">
+                    ${appState.currentSubView === 'memory' ? renderMemoryGame() : 
+                      appState.currentSubView === 'simon' ? renderSimonGame() : 
+                      renderGameSelection()}
+                </div>
+            `;
+        }
+
+        function renderGameSelection() {
+            return `
+                <p class="text-gray-600 mb-6">Elige un juego para ejercitar tu mente.</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                    <button onclick="startGame('memory')" class="flex flex-col items-center justify-center p-6 bg-purple-100 hover:bg-purple-200 rounded-2xl main-button border-4 border-purple-500 text-purple-800">
+                        <i data-lucide="puzzle" class="w-10 h-10 mb-2"></i>
+                        <span class="text-xl font-bold">Memoria: Emparejar Cartas</span>
+                        <span class="text-sm mt-1">(Nivel: ${appState.memoryGame.level})</span>
+                    </button>
+                    <button onclick="startGame('simon')" class="flex flex-col items-center justify-center p-6 bg-pink-100 hover:bg-pink-200 rounded-2xl main-button border-4 border-pink-500 text-pink-800">
+                        <i data-lucide="music-4" class="w-10 h-10 mb-2"></i>
+                        <span class="text-xl font-bold">Simón Dice: Secuencias</span>
+                        <span class="text-sm mt-1">(Ronda Máxima: ${appState.simonGame.round})</span>
+                    </button>
+                </div>
+            `;
+        }
+        
+        window.startGame = (game) => {
+            appState.currentSubView = game;
+            if (game === 'memory') {
+                initMemoryGame();
+            } else if (game === 'simon') {
+                // Solo renderiza la interfaz inicial, el juego se inicia con el botón
+                appState.simonGame.isGameActive = false;
+            }
+            renderAll();
+        }
+        
+        function renderMemoryGame() {
+            const board = appState.memoryGame.board;
+            // Ajustar el número de columnas de la cuadrícula basado en el número de cartas
+            const cols = board.length === 6 ? 3 : 4;
+            const gridCols = `grid-cols-${cols}`; 
+
+            const gameHtml = `
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-xl font-semibold text-purple-700">Memoria - Nivel ${appState.memoryGame.level}</h3>
+                    <button onclick="handleBackToGameSelection()" class="bg-red-500 hover:bg-red-600 text-white py-2 px-4 rounded-xl main-button flex items-center">
+                        <i data-lucide="arrow-left" class="w-4 h-4 mr-1"></i> Volver a Juegos
+                    </button>
+                </div>
+                <div class="grid ${gridCols} gap-2 sm:gap-4 max-w-lg mx-auto">
+                    ${board.map(card => `
+                        <div class="game-card ${card.isFlipped ? 'flipped' : ''} ${card.isMatched ? 'matched' : ''}" onclick="handleCardClick(${card.id})">
+                            <div class="game-card-inner">
+                                <div class="card-back">${card.isMatched ? card.icon : '🧠'}</div>
+                                <div class="card-face">${card.icon}</div>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+                <p class="text-center mt-6 text-lg font-medium text-gray-700">Pares Encontrados: ${appState.memoryGame.matchedPairs}/${board.length / 2}</p>
+            `;
+            
+            const juegosContainer = document.getElementById('juegos-container');
+            if (juegosContainer) {
+                juegosContainer.innerHTML = gameHtml;
+                lucide.createIcons();
+            }
+            
+            return gameHtml; // Retornar para el primer render
+        }
+
+        function renderSimonGame() {
+            const gameHtml = `
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-xl font-semibold text-pink-700">Simón Dice - Ronda ${appState.simonGame.round}</h3>
+                    <button onclick="handleBackToGameSelection()" class="bg-red-500 hover:bg-red-600 text-white py-2 px-4 rounded-xl main-button flex items-center">
+                        <i data-lucide="arrow-left" class="w-4 h-4 mr-1"></i> Volver a Juegos
+                    </button>
+                </div>
+                
+                <p id="simon-status" class="text-center mb-4 text-lg font-bold text-gray-700">
+                    ${appState.simonGame.isGameActive ? (appState.simonGame.isPlayerTurn ? '¡Tu Turno! Repite la secuencia.' : '¡Simón está pensando!') : 'Presiona Iniciar para empezar a jugar.'}
+                </p>
+                
+                <!-- Tablero de Simon Dice -->
+                <div id="simon-board">
+                    <div id="simon-red" class="simon-button simon-red ${appState.simonGame.isGameActive && appState.simonGame.isPlayerTurn ? '' : 'disabled'}" onclick="handleSimonClick('red')"></div>
+                    <div id="simon-blue" class="simon-button simon-blue ${appState.simonGame.isGameActive && appState.simonGame.isPlayerTurn ? '' : 'disabled'}" onclick="handleSimonClick('blue')"></div>
+                    <div id="simon-green" class="simon-button simon-green ${appState.simonGame.isGameActive && appState.simonGame.isPlayerTurn ? '' : 'disabled'}" onclick="handleSimonClick('green')"></div>
+                    <div id="simon-yellow" class="simon-button simon-yellow ${appState.simonGame.isGameActive && appState.simonGame.isPlayerTurn ? '' : 'disabled'}" onclick="handleSimonClick('yellow')"></div>
+                </div>
+
+                <!-- Botón de Iniciar -->
+                <div class="text-center mt-6">
+                    ${!appState.simonGame.isGameActive ? 
+                        `<button onclick="initSimonGame()" class="bg-pink-500 hover:bg-pink-600 text-white py-3 px-8 rounded-xl main-button text-lg font-bold">
+                            Iniciar Juego
+                        </button>`
+                        : ''
+                    }
+                </div>
+            `;
+            
+            const juegosContainer = document.getElementById('juegos-container');
+            if (juegosContainer) {
+                juegosContainer.innerHTML = gameHtml;
+                lucide.createIcons();
+            }
+            
+            return gameHtml;
+        }
+
+        function renderSalud() {
+            return `
+                <h2 class="text-3xl font-bold text-indigo-800 mb-6 border-b-2 pb-2">🍎 Salud y Nutrición</h2>
+                <div class="bg-green-50 p-6 rounded-xl border-l-4 border-green-500 shadow-md mb-8">
+                    <h3 class="text-xl font-semibold text-green-700 mb-3 flex items-center">
+                        <i data-lucide="calculator" class="w-6 h-6 mr-2"></i> Asistente Nutricional (IMC)
+                    </h3>
+                    <p class="text-gray-700">Por favor, ingresa tu peso y altura para calcular tu IMC:</p>
+                    <!-- Campos reales para IMC con IDs para JavaScript -->
+                    <div class="mt-3 flex space-x-4">
+                        <input type="number" id="imc-weight" placeholder="Peso (kg)" class="p-2 border rounded-lg w-1/2" min="1" required>
+                        <input type="number" id="imc-height" placeholder="Altura (cm)" class="p-2 border rounded-lg w-1/2" min="1" required>
+                    </div>
+                    <button onclick="calculateBMI()" class="mt-4 bg-green-500 hover:bg-green-600 text-white py-2 px-4 rounded-xl main-button">Calcular IMC</button>
+                </div>
+
+                <h3 class="text-2xl font-bold text-indigo-700 mb-4 flex items-center">
+                    <i data-lucide="utensils" class="w-6 h-6 mr-2"></i> Plan Semanal Personalizado (Simulación)
+                </h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    ${['Lunes', 'Martes', 'Miércoles', 'Jueves'].map(day => `
+                        <div class="bg-white p-4 rounded-lg shadow-lg border border-gray-200">
+                            <h4 class="font-bold text-lg text-indigo-600">${day}</h4>
+                            <p class="text-sm mt-2"><strong>🍳 Desayuno:</strong> Avena con nueces (300 kcal)</p>
+                            <p class="text-sm"><strong>🍲 Almuerzo:</strong> Pescado a la plancha con verduras (500 kcal)</p>
+                            <p class="text-sm"><strong>🍽️ Cena:</strong> Ensalada de espinacas y huevo (350 kcal)</p>
+                            <p class="xs text-gray-500 mt-2">Total diario: 1150 kcal. Alto en Omega-3 (Prevención Alzheimer).</p>
+                        </div>
+                    `).join('')}
+                </div>
+                <button onclick="showAlert('Guardando plan...');" class="mt-6 bg-indigo-500 hover:bg-indigo-600 text-white py-2 px-4 rounded-xl main-button flex items-center">
+                    <i data-lucide="printer" class="w-4 h-4 mr-2"></i> Guardar / Imprimir Plan
+                </button>
+            `;
+        }
+
+        function renderEjercicios() {
+            const routines = [
+                { title: 'Movilidad Suave (Adultos Mayores)', icon: '🧘', color: 'blue', description: 'Rutina de cuello, hombros y piernas. 15 minutos.' },
+                { title: 'Coordinación y Equilibrio (Alzheimer)', icon: '🧍', color: 'orange', description: 'Ejercicios de patrón cruzado y respiración. 10 minutos.' },
+                { title: 'Relajación Sentado (Movilidad Reducida)', icon: '🪑', color: 'teal', description: 'Estiramiento suave para brazos y torso. 20 minutos.' }
+            ];
+            return `
+                <h2 class="text-3xl font-bold text-indigo-800 mb-6 border-b-2 pb-2">🏋️ Ejercicios Físicos</h2>
+                <p class="text-gray-600 mb-6">Selecciona una rutina adaptada a tus necesidades. ¡Música suave incluida!</p>
+                
+                <div class="space-y-4">
+                    ${routines.map(r => `
+                        <div class="bg-white p-5 rounded-xl shadow-lg border-l-4 border-${r.color}-500 flex justify-between items-center hover:bg-${r.color}-50 transition duration-150">
+                            <div>
+                                <h3 class="text-xl font-bold text-gray-800">${r.icon} ${r.title}</h3>
+                                <p class="text-sm text-gray-600">${r.description}</p>
+                            </div>
+                            <button onclick="showAlert('Iniciando rutina: ${r.title}. ¡A disfrutar!');" class="bg-${r.color}-500 hover:bg-${r.color}-600 text-white font-bold py-2 px-4 rounded-xl main-button">
+                                Iniciar
+                            </button>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        function renderRecordatorios() {
+            // Lógica de añadir recordatorio (simulación de datos)
+            // Las funciones window.addReminder y window.markAsTaken están definidas ahora globalmente fuera de esta función.
+
+            return `
+                <h2 class="text-3xl font-bold text-indigo-800 mb-6 border-b-2 pb-2">💊 Medicamentos y Recordatorios</h2>
+                
+                <!-- Formulario de Recordatorio -->
+                <div class="bg-yellow-50 p-6 rounded-xl shadow-md mb-8 border-l-4 border-yellow-500">
+                    <h3 class="text-xl font-semibold text-yellow-700 mb-3 flex items-center">
+                        <i data-lucide="bell" class="w-6 h-6 mr-2"></i> Añadir Nuevo Recordatorio
+                    </h3>
+                    <form id="med-form" class="space-y-3">
+                        <input type="text" id="med-name" placeholder="Nombre del medicamento (Ej: Aspirina)" class="p-2 border rounded-lg w-full" required>
+                        <input type="text" id="med-dose" placeholder="Dosis (Ej: 50mg)" class="p-2 border rounded-lg w-full" required>
+                        <input type="time" id="med-time" placeholder="Hora (Ej: 10:00)" class="p-2 border rounded-lg w-full" required>
+                        <button type="button" onclick="addReminder()" class="bg-yellow-500 hover:bg-yellow-600 text-white py-2 px-4 rounded-xl main-button w-full">
+                            Guardar Recordatorio
+                        </button>
+                    </form>
+                </div>
+                
+                <!-- Lista de Recordatorios -->
+                <h3 class="text-2xl font-bold text-indigo-700 mb-4 flex items-center">
+                    <i data-lucide="list-checks" class="w-6 h-6 mr-2"></i> Recordatorios Activos
+                </h3>
+                <div class="space-y-3">
+                    ${appState.reminders.length === 0 
+                        ? '<p class="text-gray-500 italic">No tienes recordatorios activos.</p>' 
+                        : appState.reminders.map(r => `
+                            <div class="bg-white p-4 rounded-lg shadow flex justify-between items-center border-l-4 border-indigo-400">
+                                <div>
+                                    <p class="font-bold text-lg">${r.name} - ${r.dose}</p>
+                                    <p class="text-sm text-gray-600">Hora: ${r.time} | Estado: <span class="font-semibold text-red-500">${r.status}</span></p>
+                                </div>
+                                <button onclick="markAsTaken(${r.id})" class="bg-green-500 hover:bg-green-600 text-white py-1 px-3 rounded-full text-sm">
+                                    Tomado
+                                </button>
+                            </div>
+                        `).join('')
+                    }
+                </div>
+            `;
+        }
+
+        function renderFamilia() {
+            return `
+                <h2 class="text-3xl font-bold text-indigo-800 mb-6 border-b-2 pb-2">👨‍👩‍👧 Familia y Seguimiento</h2>
+                <div class="bg-indigo-50 p-6 rounded-xl shadow-md mb-8 border-l-4 border-indigo-500">
+                    <h3 class="text-xl font-semibold text-indigo-700 mb-3 flex items-center">
+                        <i data-lucide="share-2" class="w-6 h-6 mr-2"></i> Conexión Familiar
+                    </h3>
+                    <p class="text-gray-700 mb-4">Comparte el siguiente código con tus cuidadores o familiares para que puedan ver tu progreso:</p>
+                    <div class="bg-white p-3 rounded-lg border-2 border-indigo-300 text-center font-mono text-2xl font-bold text-indigo-800 select-all">
+                        RM-${userId ? userId.substring(0, 8) : '0000-DEMO'}
+                    </div>
+                    <button onclick="showAlert('Funcionalidad de copia de código en desarrollo.');" class="mt-4 bg-indigo-500 hover:bg-indigo-600 text-white py-2 px-4 rounded-xl main-button w-full">Copiar Código</button>
+                </div>
+
+                <h3 class="text-2xl font-bold text-indigo-700 mb-4 flex items-center">
+                    <i data-lucide="activity" class="w-6 h-6 mr-2"></i> Gráficas de Progreso Semanal (Simulación)
+                </h3>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="bg-white p-4 rounded-lg shadow-lg text-center">
+                        <p class="text-4xl font-bold text-green-500">85%</p>
+                        <p class="text-gray-600">Avance en Memoria</p>
+                    </div>
+                    <div class="bg-white p-4 rounded-lg shadow-lg text-center">
+                        <p class="text-4xl font-bold text-blue-500">4 / 7</p>
+                        <p class="text-gray-600">Días con Ejercicio</p>
+                    </div>
+                    <div class="bg-white p-4 rounded-lg shadow-lg text-center">
+                        <p class="text-4xl font-bold text-yellow-500">6 / 7</p>
+                        <p class="text-gray-600">Med. Tomados</p>
+                    </div>
+                </div>
+
+                <div class="mt-8">
+                    <h3 class="text-2xl font-bold text-indigo-700 mb-4 flex items-center">
+                        <i data-lucide="message-square" class="w-6 h-6 mr-2"></i> Chat Familiar (Seguro)
+                    </h3>
+                    <div class="bg-white p-4 rounded-xl h-40 overflow-y-auto border border-gray-200">
+                        <p class="text-sm text-gray-500">Cargando mensajes... (Simulación)</p>
+                        <p class="text-sm text-indigo-600 font-bold mt-2">Familiar:</p>
+                        <p class="text-sm">¡Hola! Vi que tuviste una gran semana de juegos. ¡Sigue así!</p>
+                    </div>
+                    <input type="text" placeholder="Escribe un mensaje corto..." class="mt-3 p-2 border rounded-lg w-full">
+                    <button onclick="showAlert('Mensaje enviado. Chat en desarrollo.');" class="mt-2 bg-indigo-500 hover:bg-indigo-600 text-white py-2 px-4 rounded-xl main-button">Enviar</button>
+                </div>
+            `;
+        }
+
+        function renderTienda() {
+            const items = [
+                { name: 'Comida Especial', icon: '🥩', cost: 100, action: () => { 
+                    if (appState.points >= 100) {
+                        appState.points -= 100;
+                        appState.pet.hunger = Math.max(0, appState.pet.hunger - 20);
+                        appState.pet.happiness = Math.min(100, appState.pet.happiness + 15);
+                        showMotivation(`¡${appState.pet.name} ha comido y está más feliz!`);
+                        saveProgress();
+                        renderAll();
+                    } else { showAlert('No tienes suficientes puntos.'); }
+                }},
+                { name: 'Pelota de Juguete', icon: '⚽', cost: 150, action: () => {
+                     if (appState.points >= 150) {
+                        appState.points -= 150;
+                        appState.pet.happiness = Math.min(100, appState.pet.happiness + 25);
+                        showMotivation(`¡${appState.pet.name} ha jugado contigo! ¡Le encanta!`);
+                        saveProgress();
+                        renderAll();
+                    } else { showAlert('No tienes suficientes puntos.'); }
+                }},
+                { name: 'Sombrero Elegante', icon: '🎩', cost: 300, action: () => { showAlert('¡Sombrero comprado! Se aplica automáticamente (Simulación).'); }},
+                { name: 'Casa de Lujo', icon: '🏡', cost: 500, action: () => { showAlert('¡Decoración comprada! El entorno de tu mascota ha mejorado (Simulación).'); }},
+            ];
+
+            return `
+                <h2 class="text-3xl font-bold text-indigo-800 mb-6 border-b-2 pb-2">🛒 Tienda Virtual</h2>
+                <div class="bg-pink-50 p-6 rounded-xl shadow-md mb-8 flex items-center space-x-4">
+                    <div class="text-5xl">👩‍⚕️</div>
+                    <div>
+                        <h3 class="text-xl font-bold text-pink-700">Asistente Ani:</h3>
+                        <p class="text-gray-700">¡Bienvenido! Usa tus <span class="font-bold text-yellow-600">${appState.points} puntos</span> para consentir a ${appState.pet.name}.</p>
+                    </div>
+                </div>
+
+                <h3 class="text-2xl font-bold text-indigo-700 mb-4 flex items-center">
+                    <i data-lucide="package" class="w-6 h-6 mr-2"></i> Artículos para ${appState.pet.name}
+                </h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                    ${items.map(item => `
+                        <div class="bg-white p-4 rounded-xl shadow-lg border-2 border-gray-100 flex flex-col items-center text-center">
+                            <span class="text-5xl mb-2">${item.icon}</span>
+                            <p class="font-bold text-lg">${item.name}</p>
+                            <p class="text-sm text-gray-500 mb-3">${item.cost} Puntos</p>
+                            <button onclick="(${item.action.toString()})()" 
+                                class="w-full py-2 rounded-xl font-bold transition duration-150 ${appState.points >= item.cost ? 'bg-indigo-500 hover:bg-indigo-600 text-white main-button' : 'bg-gray-300 text-gray-600 cursor-not-allowed'}"
+                                ${appState.points < item.cost ? 'disabled' : ''}>
+                                Comprar
+                            </button>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        // --- INICIALIZACIÓN GENERAL ---
+        
+        window.onload = () => {
+            initFirebase(); // Inicia la carga del estado desde Firebase/local
+            
+            // Inicialización de la Mascota y Render
+            calculatePetState(); // Verifica si la mascota debe estar triste
+        };
+
+        // Re-renderizar iconos en el cuerpo al cargar la página.
+        lucide.createIcons();
+
+    </script>
+</body>
+</html>
